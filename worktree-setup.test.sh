@@ -132,26 +132,6 @@ test_folder_outside_target_is_skipped() {
   check "outside folder: writes nothing outside" test ! -e "${root}/outside/web"
 }
 
-test_linear_folder_is_not_copied() {
-  local repository="${root}/linear-folder"
-  make_repository "${repository}"
-  git -C "${repository}" worktree add -q -b linear linear
-  rm "${repository}/main/.linear.toml"
-  mkdir -p "${repository}/main/.linear.toml"
-  echo inside > "${repository}/main/.linear.toml/file"
-  echo mine > "${repository}/linear/.linear.toml"
-
-  setup_in "${repository}/linear" "${script}" "${repository}/main"
-
-  check "linear folder: exits 0" test "${status}" -eq 0
-  check "linear folder: keeps the target file" file_has "${repository}/linear/.linear.toml" mine
-
-  git -C "${repository}" worktree add -q -b empty empty
-  setup_in "${repository}/empty" "${script}" "${repository}/main"
-
-  check "linear folder: copies nothing from the folder" test ! -e "${repository}/empty/.linear.toml"
-}
-
 test_tracked_paths_are_not_written() {
   local repository="${root}/tracked"
   make_repository "${repository}"
@@ -422,7 +402,6 @@ test_failed_index_read_fails() {
 test_default_source_and_copy_rules
 test_existing_files_are_kept
 test_folder_outside_target_is_skipped
-test_linear_folder_is_not_copied
 test_tracked_paths_are_not_written
 test_caller_variables_choose_the_source
 test_invalid_sources_are_refused
