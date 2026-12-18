@@ -388,23 +388,39 @@ test_unreadable_nvmrc_with_mise() {
 test_sst_providers_are_installed() {
   local repository="${root}/sst"
   local fake_bin="${root}/sst-bin"
+  local calls="${root}/pnpm-calls"
+  local dependencies=$'install --frozen-lockfile --prefer-offline'
+  local name
   make_repository "${repository}"
-  git -C "${repository}" worktree add -q -b sst sst
-  git -C "${repository}" worktree add -q -b plain plain
   mkdir -p "${fake_bin}"
-  printf '#!/usr/bin/env bash\necho "$*" >> %q\n' "${root}/pnpm-calls" > "${fake_bin}/pnpm"
-  chmod +x "${fake_bin}/pnpm"
-  touch "${repository}/sst/pnpm-lock.yaml" "${repository}/sst/sst.config.ts" "${repository}/plain/pnpm-lock.yaml"
+  printf '#!/usr/bin/env bash\necho "$*" >> %q\n' "${calls}" > "${fake_bin}/pnpm"
+  printf '#!/usr/bin/env bash\n' > "${fake_bin}/bun"
+  chmod +x "${fake_bin}/pnpm" "${fake_bin}/bun"
+
+  for name in sst nested no-package bun; do
+    git -C "${repository}" worktree add -q -b "${name}" "${name}"
+    mkdir -p "${repository}/${name}/node_modules/.bin" "${repository}/${name}/apps/web"
+    touch "${repository}/${name}/node_modules/.bin/sst" "${repository}/${name}/pnpm-lock.yaml" "${repository}/${name}/sst.config.ts"
+  done
+  mv "${repository}/nested/sst.config.ts" "${repository}/nested/apps/web/sst.config.ts"
+  rm "${repository}/no-package/node_modules/.bin/sst"
+  mv "${repository}/bun/pnpm-lock.yaml" "${repository}/bun/bun.lock"
 
   setup_in "${repository}/sst" env PATH="${fake_bin}:${PATH}" "${script}" "${repository}/main"
-
   check "sst: exits 0" test "${status}" -eq 0
-  check "sst: installs providers after dependencies" file_has "${root}/pnpm-calls" $'install --frozen-lockfile --prefer-offline\nexec sst install'
+  check "sst: installs providers after dependencies" file_has "${calls}" "${dependencies}"$'\nexec sst install'
 
-  rm "${root}/pnpm-calls"
-  setup_in "${repository}/plain" env PATH="${fake_bin}:${PATH}" "${script}" "${repository}/main"
+  for name in nested no-package; do
+    rm -f "${calls}"
+    setup_in "${repository}/${name}" env PATH="${fake_bin}:${PATH}" "${script}" "${repository}/main"
+    check "sst ${name}: exits 0" test "${status}" -eq 0
+    check "sst ${name}: installs only dependencies" file_has "${calls}" "${dependencies}"
+  done
 
-  check "sst: skips providers without sst config" file_has "${root}/pnpm-calls" "install --frozen-lockfile --prefer-offline"
+  rm -f "${calls}"
+  setup_in "${repository}/bun" env PATH="${fake_bin}:${PATH}" "${script}" "${repository}/main"
+  check "sst bun: exits 0" test "${status}" -eq 0
+  check "sst bun: runs no pnpm command" test ! -e "${calls}"
 }
 
 test_repository_folder_as_source() {
