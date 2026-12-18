@@ -385,6 +385,28 @@ test_unreadable_nvmrc_with_mise() {
   check "unreadable nvmrc with mise: exits 0" test "${status}" -eq 0
 }
 
+test_sst_providers_are_installed() {
+  local repository="${root}/sst"
+  local fake_bin="${root}/sst-bin"
+  make_repository "${repository}"
+  git -C "${repository}" worktree add -q -b sst sst
+  git -C "${repository}" worktree add -q -b plain plain
+  mkdir -p "${fake_bin}"
+  printf '#!/usr/bin/env bash\necho "$*" >> %q\n' "${root}/pnpm-calls" > "${fake_bin}/pnpm"
+  chmod +x "${fake_bin}/pnpm"
+  touch "${repository}/sst/pnpm-lock.yaml" "${repository}/sst/sst.config.ts" "${repository}/plain/pnpm-lock.yaml"
+
+  setup_in "${repository}/sst" env PATH="${fake_bin}:${PATH}" "${script}" "${repository}/main"
+
+  check "sst: exits 0" test "${status}" -eq 0
+  check "sst: installs providers after dependencies" file_has "${root}/pnpm-calls" $'install --frozen-lockfile --prefer-offline\nexec sst install'
+
+  rm "${root}/pnpm-calls"
+  setup_in "${repository}/plain" env PATH="${fake_bin}:${PATH}" "${script}" "${repository}/main"
+
+  check "sst: skips providers without sst config" file_has "${root}/pnpm-calls" "install --frozen-lockfile --prefer-offline"
+}
+
 test_repository_folder_as_source() {
   local repository="${root}/wrapper"
   make_repository "${repository}"
@@ -432,6 +454,7 @@ test_names_with_newlines
 test_many_worktrees_and_shadowing_branch
 test_bare_clone_with_custom_default_branch
 test_unreadable_nvmrc_with_mise
+test_sst_providers_are_installed
 test_repository_folder_as_source
 test_failed_index_read_fails
 
