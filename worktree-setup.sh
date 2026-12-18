@@ -372,6 +372,12 @@ cd "${target}"
 install_commands=()
 if has_file pnpm-lock.yaml; then
   install_commands+=("pnpm install --frozen-lockfile --prefer-offline")
+
+  # SST generates .sst/platform, which the project's config imports. The sst
+  # binary exists only after the install, so the check runs with it.
+  if has_file sst.config.ts; then
+    install_commands+=("if [[ -e node_modules/.bin/sst ]]; then pnpm exec sst install; fi")
+  fi
 elif has_file bun.lock bun.lockb; then
   install_commands+=("bun install --frozen-lockfile")
 elif has_file package-lock.json; then

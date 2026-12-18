@@ -385,6 +385,54 @@ test_unreadable_nvmrc_with_mise() {
   check "unreadable nvmrc with mise: exits 0" test "${status}" -eq 0
 }
 
+# The fake pnpm logs its arguments, and its install creates the sst binary
+# when the project has a has-sst marker, as a real install of the package does.
+test_sst_providers_are_installed() {
+  local repository="${root}/sst"
+  local fake_bin="${root}/sst-bin"
+  local calls="${root}/pnpm-calls"
+  local frozen='install --frozen-lockfile --prefer-offline'
+  local name
+  make_repository "${repository}"
+  mkdir -p "${fake_bin}"
+  cat > "${fake_bin}/pnpm" << EOF_PNPM
+#!/usr/bin/env bash
+echo "\$*" >> $(printf %q "${calls}")
+if [[ "\$1" == install && -e has-sst ]]; then
+  mkdir -p node_modules/.bin
+  touch node_modules/.bin/sst
+fi
+EOF_PNPM
+  printf '#!/usr/bin/env bash\n' > "${fake_bin}/bun"
+  chmod +x "${fake_bin}/pnpm" "${fake_bin}/bun"
+
+  for name in sst nested no-package bun; do
+    git -C "${repository}" worktree add -q -b "${name}" "${name}"
+    mkdir -p "${repository}/${name}/apps/web"
+    touch "${repository}/${name}/has-sst" "${repository}/${name}/pnpm-lock.yaml" "${repository}/${name}/sst.config.ts"
+  done
+  mv "${repository}/nested/sst.config.ts" "${repository}/nested/apps/web/sst.config.ts"
+  rm "${repository}/no-package/has-sst"
+  mv "${repository}/bun/pnpm-lock.yaml" "${repository}/bun/bun.lock"
+
+  setup_in "${repository}/sst" env PATH="${fake_bin}:${PATH}" "${script}" "${repository}/main"
+  check "sst: exits 0" test "${status}" -eq 0
+  check "sst: installs providers after dependencies" file_has "${calls}" "${frozen}"$'\nexec sst install'
+
+  for name in nested no-package; do
+    rm -f "${calls}"
+    setup_in "${repository}/${name}" env PATH="${fake_bin}:${PATH}" "${script}" "${repository}/main"
+    check "sst ${name}: exits 0" test "${status}" -eq 0
+    check "sst ${name}: installs only dependencies" file_has "${calls}" "${frozen}"
+  done
+
+  rm -f "${calls}"
+  setup_in "${repository}/bun" env PATH="${fake_bin}:${PATH}" "${script}" "${repository}/main"
+  check "sst bun: exits 0" test "${status}" -eq 0
+  check "sst bun: runs no pnpm command" test ! -e "${calls}"
+
+}
+
 test_repository_folder_as_source() {
   local repository="${root}/wrapper"
   make_repository "${repository}"
@@ -432,6 +480,7 @@ test_names_with_newlines
 test_many_worktrees_and_shadowing_branch
 test_bare_clone_with_custom_default_branch
 test_unreadable_nvmrc_with_mise
+test_sst_providers_are_installed
 test_repository_folder_as_source
 test_failed_index_read_fails
 
