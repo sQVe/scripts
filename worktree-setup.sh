@@ -339,23 +339,6 @@ pinned_node_version() {
   fi
 }
 
-# A project without a lockfile still names pnpm in its workspace file or in
-# package.json.
-declares_pnpm() {
-  local package_manager
-
-  if has_file pnpm-workspace.yaml; then
-    return 0
-  fi
-
-  if ! has_file package.json || ! command -v jq > /dev/null; then
-    return 1
-  fi
-
-  package_manager="$(jq -r '.packageManager // empty' "${target}/package.json" 2> /dev/null || true)"
-  [[ "${package_manager}" == pnpm@* ]]
-}
-
 run() {
   log "running $*"
   "$@"
@@ -387,25 +370,18 @@ fi
 cd "${target}"
 
 install_commands=()
-pnpm_install=""
 if has_file pnpm-lock.yaml; then
-  pnpm_install="pnpm install --frozen-lockfile --prefer-offline"
-elif has_file bun.lock bun.lockb; then
-  install_commands+=("bun install --frozen-lockfile")
-elif has_file package-lock.json; then
-  install_commands+=("npm ci --prefer-offline")
-elif declares_pnpm; then
-  pnpm_install="pnpm install --prefer-offline"
-fi
-
-if [[ -n "${pnpm_install}" ]]; then
-  install_commands+=("${pnpm_install}")
+  install_commands+=("pnpm install --frozen-lockfile --prefer-offline")
 
   # SST generates .sst/platform, which the project's config imports. The sst
   # binary exists only after the install, so the check runs with it.
   if has_file sst.config.ts; then
     install_commands+=("if [[ -e node_modules/.bin/sst ]]; then pnpm exec sst install; fi")
   fi
+elif has_file bun.lock bun.lockb; then
+  install_commands+=("bun install --frozen-lockfile")
+elif has_file package-lock.json; then
+  install_commands+=("npm ci --prefer-offline")
 fi
 
 if has_file go.mod; then
