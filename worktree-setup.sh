@@ -29,6 +29,7 @@ local_config_pathspecs=(
   ':(glob)**/.dev.vars'
   ':(glob).claude/settings.local.json'
   ':(glob).linear.toml'
+  ':(exclude,glob).linear.toml/**'
   ':(exclude,glob)**/node_modules/**'
   ':(exclude,glob)**/.venv/**'
 )
