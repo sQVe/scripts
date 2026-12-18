@@ -271,6 +271,20 @@ test_failed_worktree_listing_fails() {
   check "listing: does not report ready" output_lacks "ready:"
 }
 
+test_file_in_folder_path_is_skipped() {
+  local repository="${root}/file-in-path"
+  make_repository "${repository}"
+  git -C "${repository}" worktree add -q -b blocked blocked
+  echo mine > "${repository}/blocked/apps"
+
+  setup_in "${repository}/blocked" "${script}" "${repository}/main"
+
+  check "file in folder path: exits 0" test "${status}" -eq 0
+  check "file in folder path: keeps the file" file_has "${repository}/blocked/apps" mine
+  check "file in folder path: reports the skip" output_has "skipped apps/web/.dev.vars"
+  check "file in folder path: copies the other files" file_has "${repository}/blocked/sub/build/.dev.vars" build
+}
+
 test_folder_that_cannot_be_created_fails() {
   local repository="${root}/readonly"
   make_repository "${repository}"
@@ -411,6 +425,7 @@ test_stale_record_falls_back_to_named_folder
 test_target_is_not_its_own_source
 test_unreadable_source_folder_fails
 test_failed_worktree_listing_fails
+test_file_in_folder_path_is_skipped
 test_folder_that_cannot_be_created_fails
 test_source_symlinks_are_copied_as_symlinks
 test_names_with_newlines

@@ -200,6 +200,21 @@ is_inside_target() {
   [[ "${resolved}" == "${target}" || "${resolved}" == "${target}/"* ]]
 }
 
+# The nearest existing path decides: when it is a folder, so are all above it.
+folder_path_holds_file() {
+  local path="$1"
+
+  while [[ "${path}" != "${target}" ]]; do
+    if [[ -e "${path}" || -L "${path}" ]]; then
+      [[ ! -d "${path}" ]]
+      return
+    fi
+    path="${path%/*}"
+  done
+
+  return 1
+}
+
 # Copies through a staging folder and an atomic no-clobber rename, so an
 # interrupted copy leaves no partial file and an existing file is never
 # replaced, even one created while this script runs. Symlinks are copied as
@@ -227,6 +242,11 @@ copy_file() {
 
   if ! is_inside_target "${directory}"; then
     log "skipped ${relative_path}: its folder resolves outside ${target}"
+    return
+  fi
+
+  if folder_path_holds_file "${directory}"; then
+    log "skipped ${relative_path}: a file in the target blocks its folder"
     return
   fi
 
