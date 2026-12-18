@@ -80,6 +80,7 @@ make_repository() {
   echo root > "${main}/.dev.vars"
   echo nested > "${main}/apps/web/.dev.vars"
   echo claude > "${main}/.claude/settings.local.json"
+  echo linear > "${main}/.linear.toml"
   echo package > "${main}/node_modules/package/.dev.vars"
   echo build > "${main}/sub/build/.dev.vars"
 }
@@ -97,6 +98,7 @@ test_default_source_and_copy_rules() {
   check "default source: copies a nested file" file_has "${repository}/feature/apps/web/.dev.vars" nested
   check "default source: copies a file under build" file_has "${repository}/feature/sub/build/.dev.vars" build
   check "default source: copies claude settings" test -f "${repository}/feature/.claude/settings.local.json"
+  check "default source: copies linear config" file_has "${repository}/feature/.linear.toml" linear
   check "default source: skips node_modules" test ! -e "${repository}/feature/node_modules"
   check "default source: leaves no staging folders" test -z "$(find "${repository}/feature" -name '.worktree-setup.*')"
   check "default source: new folders are private" test "$(stat -c %a "${repository}/feature/apps")" = 700
